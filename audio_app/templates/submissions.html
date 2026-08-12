@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ConsultBae — Submissions</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 16px; color: #222; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: .85rem; }
+  th, td { border-bottom: 1px solid #ddd; padding: 8px 6px; text-align: left; }
+  audio { width: 160px; height: 32px; }
+  a.nav { display: inline-block; margin-bottom: 8px; font-size: .85rem; }
+</style>
+</head>
+<body>
+  <a class="nav" href="/">← Back to submit</a>
+  <h1>All audio submissions</h1>
+  <table id="tbl">
+    <thead>
+      <tr>
+        <th>Name</th><th>Phone</th><th>Play</th><th>Duration</th>
+        <th>Sample rate</th><th>Bitrate</th><th>Loudness</th><th>Noise</th><th>Submitted</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+<script>
+fetch('/api/submissions').then(r => r.json()).then(rows => {
+  const tbody = document.querySelector('#tbl tbody');
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${r.name}</td>
+      <td>${r.phone}</td>
+      <td><audio controls src="/uploads/${r.file_path}"></audio></td>
+      <td>${r.duration_sec}s</td>
+      <td>${r.sample_rate_hz} Hz</td>
+      <td>${r.bitrate_kbps} kbps</td>
+      <td>${r.loudness_db} dB</td>
+      <td>${r.noise_estimate}</td>
+      <td>${r.submitted_at}</td>`;
+    tbody.appendChild(tr);
+  });
+});
+</script>
+</body>
+</html>

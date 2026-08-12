@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ConsultBae — Audio Submission</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin-top: 14px; font-weight: 600; font-size: .9rem; }
+  input[type=text], input[type=tel] { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+  button { margin-top: 16px; padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: .95rem; }
+  #recordBtn { background: #d9363e; color: white; }
+  #recordBtn.recording { background: #666; }
+  #submitBtn { background: #1a7f37; color: white; }
+  #status { margin-top: 12px; font-size: .9rem; color: #555; white-space: pre-line; }
+  audio { width: 100%; margin-top: 12px; }
+  a.nav { display: inline-block; margin-top: 24px; font-size: .85rem; }
+</style>
+</head>
+<body>
+  <h1>Submit a voice recording</h1>
+
+  <label>Full name</label>
+  <input type="text" id="name" placeholder="Your name">
+
+  <label>Phone number</label>
+  <input type="tel" id="phone" placeholder="10-digit mobile number">
+
+  <label>Audio</label>
+  <div>
+    <button id="recordBtn" type="button">● Record</button>
+    <input type="file" id="fileInput" accept="audio/*" style="margin-top:10px;">
+  </div>
+
+  <audio id="preview" controls style="display:none;"></audio>
+
+  <button id="submitBtn" type="button">Submit</button>
+  <div id="status"></div>
+
+  <a class="nav" href="/submissions">View all submissions →</a>
+
+<script>
+let mediaRecorder, chunks = [], recordedBlob = null;
+const recordBtn = document.getElementById('recordBtn');
+const fileInput = document.getElementById('fileInput');
+const preview = document.getElementById('preview');
+const statusEl = document.getElementById('status');
+
+recordBtn.onclick = async () => {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    recordBtn.textContent = '● Record';
+    recordBtn.classList.remove('recording');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+    mediaRecorder.onstop = () => {
+      recordedBlob = new Blob(chunks, { type: 'audio/webm' });
+      preview.src = URL.createObjectURL(recordedBlob);
+      preview.style.display = 'block';
+      fileInput.value = '';
+      stream.getTracks().forEach(t => t.stop());
+    };
+    mediaRecorder.start();
+    recordBtn.textContent = '■ Stop';
+    recordBtn.classList.add('recording');
+  } catch (err) {
+    statusEl.textContent = 'Microphone access failed: ' + err.message + '\nYou can use the file picker instead.';
+  }
+};
+
+fileInput.onchange = () => {
+  if (fileInput.files[0]) {
+    recordedBlob = null;
+    preview.src = URL.createObjectURL(fileInput.files[0]);
+    preview.style.display = 'block';
+  }
+};
+
+document.getElementById('submitBtn').onclick = async () => {
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const audio = fileInput.files[0] || recordedBlob;
+
+  if (!name || !phone) { statusEl.textContent = 'Please enter name and phone.'; return; }
+  if (!audio) { statusEl.textContent = 'Please record or choose an audio file.'; return; }
+
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('phone', phone);
+  fd.append('audio', audio, audio.name || 'recording.webm');
+
+  statusEl.textContent = 'Uploading & analyzing...';
+  try {
+    const res = await fetch('/api/submit', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    statusEl.textContent =
+      `Submitted!\nDuration: ${data.metrics.duration_sec}s | ` +
+      `Sample rate: ${data.metrics.sample_rate_hz} Hz | ` +
+      `Bitrate: ${data.metrics.bitrate_kbps} kbps | ` +
+      `Loudness: ${data.metrics.loudness_db} dB\n` +
+      `Noise estimate: ${data.metrics.noise_estimate}`;
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  }
+};
+</script>
+</body>
+</html>
