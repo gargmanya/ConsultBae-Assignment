@@ -1,0 +1,139 @@
+{
+  "name": "ConsultBae - Skill Category Auto-Tagger",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "cronExpression", "expression": "0 */6 * * *" } ] }
+      },
+      "id": "1a1b1c1d-0001-4000-8000-000000000001",
+      "name": "Every 6 Hours (or Execute Manually)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [ -200, 0 ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.person_id, p.full_name, GROUP_CONCAT(DISTINCT sr.skills_raw) AS all_skills FROM people p JOIN source_records sr ON sr.person_id = p.person_id WHERE p.skill_category IS NULL AND sr.skills_raw IS NOT NULL AND sr.skills_raw != '' GROUP BY p.person_id;",
+        "options": {}
+      },
+      "id": "1a1b1c1d-0002-4000-8000-000000000002",
+      "name": "Get Untagged People (SQLite)",
+      "type": "n8n-nodes-base.sqlite",
+      "typeVersion": 1,
+      "position": [ 40, 0 ],
+      "credentials": {
+        "sqlite": { "id": "consultbae_sqlite", "name": "ConsultBae DB" }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "1a1b1c1d-0003-4000-8000-000000000003",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [ 280, 0 ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $credentials.anthropicApi.apiKey }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 20,\n  \"system\": \"Classify a person's skill list into exactly ONE category: automation-heavy, web-dev, data, or backend-heavy. Respond with ONLY the category, nothing else, no punctuation.\",\n  \"messages\": [ { \"role\": \"user\", \"content\": \"Skills: {{ $json.all_skills }}\" } ]\n}",
+        "options": {}
+      },
+      "id": "1a1b1c1d-0004-4000-8000-000000000004",
+      "name": "Claude - Tag Skill Category",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [ 520, 0 ],
+      "credentials": {
+        "anthropicApi": { "id": "consultbae_anthropic", "name": "ConsultBae Anthropic Key" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1", "name": "person_id", "type": "number",
+              "value": "={{ $('Split In Batches').item.json.person_id }}"
+            },
+            {
+              "id": "b2", "name": "skill_category", "type": "string",
+              "value": "={{ $json.content[0].text.trim().toLowerCase() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a1b1c1d-0005-4000-8000-000000000005",
+      "name": "Extract Category",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [ 760, 0 ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE people SET skill_category = '{{ $json.skill_category }}' WHERE person_id = {{ $json.person_id }};",
+        "options": {}
+      },
+      "id": "1a1b1c1d-0006-4000-8000-000000000006",
+      "name": "Write Tag Back to DB",
+      "type": "n8n-nodes-base.sqlite",
+      "typeVersion": 1,
+      "position": [ 1000, 0 ],
+      "credentials": {
+        "sqlite": { "id": "consultbae_sqlite", "name": "ConsultBae DB" }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "1a1b1c1d-0007-4000-8000-000000000007",
+      "name": "Loop Back",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [ 1000, 180 ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours (or Execute Manually)": {
+      "main": [ [ { "node": "Get Untagged People (SQLite)", "type": "main", "index": 0 } ] ]
+    },
+    "Get Untagged People (SQLite)": {
+      "main": [ [ { "node": "Split In Batches", "type": "main", "index": 0 } ] ]
+    },
+    "Split In Batches": {
+      "main": [
+        [ { "node": "Claude - Tag Skill Category", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "Claude - Tag Skill Category": {
+      "main": [ [ { "node": "Extract Category", "type": "main", "index": 0 } ] ]
+    },
+    "Extract Category": {
+      "main": [ [ { "node": "Write Tag Back to DB", "type": "main", "index": 0 } ] ]
+    },
+    "Write Tag Back to DB": {
+      "main": [ [ { "node": "Split In Batches", "type": "main", "index": 0 } ] ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "consultbae-take-home-assignment"
+  }
+}
