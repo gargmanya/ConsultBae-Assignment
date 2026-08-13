@@ -41,8 +41,8 @@ issue it hits are in `reports/data_issues_report.md`.
 ```bash
 python audio_app/app.py
 ```
-Open `http://localhost:5000`, enter a name + phone, record or upload a
-clip, submit. `http://localhost:5000/submissions` lists every
+Open `http://localhost:5001`, enter a name + phone, record or upload a
+clip, submit. `http://localhost:5001/submissions` lists every
 submission with a play button and the extracted duration / sample rate
 / bitrate / loudness / noise estimate.
 
