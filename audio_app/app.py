@@ -10,7 +10,7 @@ name+phone match if one already exists, else a new person is created.
 Run:
     pip install -r requirements.txt
     python audio_app/app.py
-Then open http://localhost:5000
+Then open http://localhost:5001
 """
 import os
 import re
@@ -179,4 +179,4 @@ if __name__ == "__main__":
         raise SystemExit(
             f"Database not found at {DB_PATH}. Run `python src/merge_pipeline.py` first."
         )
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5001)
